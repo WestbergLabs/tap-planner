@@ -117,7 +117,7 @@ export const releases: BrewPackRelease[] = [
     releaseDate: "2026-03-19",
     precision: "day",
     reissuedOn: null,
-    status: "available",
+    status: "unavailable",
     flavors: ["citrus", "crisp", "hoppy", "mid low bitterness"],
     badges: ["Vegan", "Contains Gluten"],
   },
