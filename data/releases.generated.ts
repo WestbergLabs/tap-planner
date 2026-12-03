@@ -26,6 +26,18 @@ export type BrewPackRelease = {
 
 export const releases: BrewPackRelease[] = [
   {
+    id: "london-pride-home-edition",
+    name: "London Pride Home Edition",
+    style: "Amber Ale",
+    abv: 4.7,
+    releaseDate: "2026-12-03",
+    precision: "day",
+    reissuedOn: null,
+    status: "available",
+    flavors: ["amber", "british", "low mild hop", "malt"],
+    badges: ["Vegan", "Contains Gluten"],
+  },
+  {
     id: "christmas-ale",
     name: "Christmas Ale",
     style: "Spiced Ale",

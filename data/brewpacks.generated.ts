@@ -343,6 +343,18 @@ export const brewPacks: BrewPack[] = [
     hopperIncluded: true,
   },
   {
+    id: "london-pride-home-edition",
+    name: "London Pride Home Edition",
+    style: "Amber Ale",
+    recommendedBrewDays: 7,
+    recommendedConditioningDays: 5,
+    minimumBrewDays: 5,
+    minimumConditioningDays: 3,
+    abv: 4.7,
+    yeast: "Spark",
+    hopperIncluded: false,
+  },
+  {
     id: "pear-with-me",
     name: "Pear with me",
     style: "Perry Style Cider",
