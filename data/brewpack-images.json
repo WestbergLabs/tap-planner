@@ -222,6 +222,15 @@
       "productId": 9635982737689,
       "name": "Lemon & Lime Hard Seltzer"
     },
+    "london-pride-home-edition": {
+      "file": "london-pride-home-edition.png",
+      "thumb": "london-pride-home-edition.thumb.png",
+      "src": "https://cdn.shopify.com/s/files/1/0825/9298/9465/files/Banner_LondonPride_Home-Edition_BreweryColab_9141c0ef-cecc-4edf-bd8b-db0eed8fdcd4.png?v=1796205144",
+      "sha256": "dc0c47f3f950b00ccde8c50a4b1c9c6c734ac6fb9c65660832d000ff1c1f9c1e",
+      "productId": 15595953619225,
+      "name": "London Pride Home Edition",
+      "capturedAt": "2026-12-08"
+    },
     "pear-with-me": {
       "file": "pear-with-me.jpg",
       "thumb": "pear-with-me.thumb.jpg",
