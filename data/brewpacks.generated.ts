@@ -536,6 +536,18 @@ export const brewPacks: BrewPack[] = [
     hopperIncluded: false,
   },
   {
+    id: "yakima-red",
+    name: "Yakima Red",
+    style: "Red Ale",
+    recommendedBrewDays: 8,
+    recommendedConditioningDays: 6,
+    minimumBrewDays: 7,
+    minimumConditioningDays: 3,
+    abv: 4.5,
+    yeast: "Spark",
+    hopperIncluded: false,
+  },
+  {
     id: "yeastie-boys-bigmouth-remixed",
     name: "Yeastie Boys Bigmouth Remixed",
     style: "Session IPA",
