@@ -221,8 +221,8 @@
       "handle": "home-team",
       "title": "Home Team",
       "publishedAt": "2026-11-02T04:52:03-05:00",
-      "available": true,
-      "fingerprint": "1f69567248e7c184"
+      "available": false,
+      "fingerprint": "3f7335243b14faf9"
     },
     {
       "id": 10620030189849,
