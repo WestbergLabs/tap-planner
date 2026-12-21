@@ -121,6 +121,22 @@
       "fingerprint": "d5a7877959bea803"
     },
     {
+      "id": 9770541252889,
+      "handle": "brewdog-punk-ipa-remixed",
+      "title": "BrewDog Punk IPA Remixed",
+      "publishedAt": "2026-12-21T04:28:18-05:00",
+      "available": true,
+      "fingerprint": "3c0a44dbd963e5ab"
+    },
+    {
+      "id": 9770541547801,
+      "handle": "brewdog-hazy-jane-remixed",
+      "title": "BrewDog Hazy Jane Remixed",
+      "publishedAt": "2026-12-21T04:28:20-05:00",
+      "available": true,
+      "fingerprint": "68694e126c943463"
+    },
+    {
       "id": 9809484742937,
       "handle": "fourpure-citrus-ipa-remixed",
       "title": "Fourpure Citrus IPA Remixed",
@@ -135,6 +151,14 @@
       "publishedAt": "2026-02-19T12:09:51-05:00",
       "available": true,
       "fingerprint": "1661c349933f6e1f"
+    },
+    {
+      "id": 9873439621401,
+      "handle": "brewdog-elvis-juice-remixed",
+      "title": "BrewDog Elvis Juice Remixed",
+      "publishedAt": "2026-12-21T04:28:21-05:00",
+      "available": true,
+      "fingerprint": "7227b7a3a89282e6"
     },
     {
       "id": 9878937960729,
