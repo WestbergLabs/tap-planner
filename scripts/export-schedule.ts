@@ -37,45 +37,67 @@ if (existsSync(CSV) && readFileSync(CSV, "utf8") === csv && existsSync(PDF)) {
 }
 
 // ---- Families -----------------------------------------------------------
-// First match wins, so "Belgian Dark Ale" lands in Stouts and Dark Beers, not Belgian.
+// Broad on purpose. First match wins, so "Belgian Dark Ale" lands in Stouts and
+// Dark Beers. Anything that matches nothing is an ale, so a brand-new style can
+// never break the export.
 const FAMILIES: { name: string; test: RegExp }[] = [
   { name: "Ciders and Seltzers", test: /cider|perry|seltzer/i },
   { name: "Stouts and Dark Beers", test: /stout|dark ale|winter ale/i },
-  { name: "IPAs and Pale Ales", test: /ipa|pale ale|bitter|british/i },
-  { name: "Lagers and Pilsners", test: /lager|pilsner|dunkel/i },
-  { name: "Wheat, Belgian and Sour", test: /wheat|wit\b|sour|belgian/i },
+  { name: "Lagers", test: /lager|pilsner|dunkel/i },
 ];
-const SECTION_ORDER = ["IPAs and Pale Ales", "Lagers and Pilsners", "Stouts and Dark Beers", "Wheat, Belgian and Sour", "Ciders and Seltzers"];
-const familyOf = (r: ScheduleRow) => {
-  const f = FAMILIES.find((x) => x.test.test(r.style));
-  if (!f) throw new Error(`No beer family for style "${r.style}" (${r.name}); add it to FAMILIES in scripts/export-schedule.ts`);
-  return f.name;
-};
+const ALES = "Ales";
+const SECTION_ORDER = [ALES, "Stouts and Dark Beers", "Lagers", "Ciders and Seltzers"];
+const familyOf = (r: ScheduleRow) => FAMILIES.find((x) => x.test.test(r.style))?.name ?? ALES;
+
+// Within a section, group like styles together (all the IPAs, all the wheats).
+const byStyleThenName = (a: ScheduleRow, b: ScheduleRow) => a.style.localeCompare(b.style) || a.name.localeCompare(b.name);
 
 type Section = { title: string; rows: ScheduleRow[] };
-const sections: Section[] = SECTION_ORDER.map((title) => ({ title, rows: onSale.filter((r) => familyOf(r) === title) })).filter((s) => s.rows.length);
+const sections: Section[] = SECTION_ORDER.map((title) => ({ title, rows: onSale.filter((r) => familyOf(r) === title).sort(byStyleThenName) })).filter((s) => s.rows.length);
 if (gone.length) sections.push({ title: "Discontinued and Unavailable", rows: gone });
 
 // ---- PDF ----------------------------------------------------------------
 const W = 612, H = 792, M = 36, GAP = 10;
-const COLS = 3, PER_PAGE = 9;
+const COLS = 4; // cards across; sections flow down the page and share pages
 const CW = (W - 2 * M - GAP * (COLS - 1)) / COLS; // card width
-const CH = 212, IMGH = 100;
+const CH = 162, IMGH = 64;
 const BREW = "#167f91", COND = "#b97800", INK = "#1f2933", MUTED = "#6b7280", LINE = "#d7dce0", RED = "#cf3f48";
-const updated = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Chicago" });
+// Date and time, Central. The export skips unchanged schedules, so this is when the data last changed.
+const updated = new Date().toLocaleString("en-US", { month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago", timeZoneName: "short" }).replace(" at ", ", ");
+const updatedShort = new Date().toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago", timeZoneName: "short" }).replace(" at ", ", ");
 
 // Plan the pages first: contents and the quick reference need to know them.
-type PagePlan = { section: Section; rows: ScheduleRow[]; first: boolean };
-const plan: PagePlan[] = [];
+// Sections flow one after another, so a short section shares a page with the
+// next instead of leaving the rest of its page blank.
+const HEAD_H = 34, BOTTOM = H - 44;
+type Item = { kind: "head"; section: Section; first: boolean; y: number } | { kind: "card"; row: ScheduleRow; x: number; y: number };
+const plan: Item[][] = [[]];
+let py = M;
+const turn = () => { plan.push([]); py = M; };
 for (const section of sections) {
-  for (let i = 0; i < section.rows.length; i += PER_PAGE) plan.push({ section, rows: section.rows.slice(i, i + PER_PAGE), first: i === 0 });
+  if (py + HEAD_H + CH > BOTTOM) turn(); // a heading never sits alone at the foot of a page
+  plan[plan.length - 1].push({ kind: "head", section, first: true, y: py });
+  py += HEAD_H;
+  section.rows.forEach((r, i) => {
+    const col = i % COLS;
+    if (col === 0 && i > 0) py += CH + GAP;
+    if (col === 0 && py + CH > BOTTOM) {
+      turn();
+      plan[plan.length - 1].push({ kind: "head", section, first: false, y: py });
+      py += HEAD_H;
+    }
+    plan[plan.length - 1].push({ kind: "card", row: r, x: M + col * (CW + GAP), y: py });
+  });
+  py += CH + GAP + 6;
 }
 const FIRST_CARD_PAGE = 3; // 1 cover, 2 quick reference
 const pageOf = new Map<string, number>();
 const sectionPage = new Map<string, number>();
-plan.forEach((p, i) => {
-  if (p.first) sectionPage.set(p.section.title, FIRST_CARD_PAGE + i);
-  p.rows.forEach((r) => pageOf.set(r.id, FIRST_CARD_PAGE + i));
+plan.forEach((items, i) => {
+  for (const it of items) {
+    if (it.kind === "head" && it.first) sectionPage.set(it.section.title, FIRST_CARD_PAGE + i);
+    if (it.kind === "card") pageOf.set(it.row.id, FIRST_CARD_PAGE + i);
+  }
 });
 const totalPages = FIRST_CARD_PAGE - 1 + plan.length;
 const anchor = (title: string) => `sec-${title.replace(/\W+/g, "-").toLowerCase()}`;
@@ -92,9 +114,9 @@ doc.pipe(createWriteStream(PDF));
 const label = (t: string, x: number, yy: number, w: number, size: number, color: string, bold = false, align: "left" | "right" | "center" = "left") =>
   doc.fillColor(color).font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(size).text(t, x, yy, { width: w, align, lineBreak: false });
 
-function rowHead(title: string) {
-  label(title, M, M, W - 2 * M, 16, INK, true);
-  doc.moveTo(M, M + 24).lineTo(W - M, M + 24).lineWidth(0.8).strokeColor(LINE).stroke();
+function rowHead(title: string, y = M) {
+  label(title, M, y, W - 2 * M, 16, INK, true);
+  doc.moveTo(M, y + 24).lineTo(W - M, y + 24).lineWidth(0.8).strokeColor(LINE).stroke();
 }
 
 // Page 1: cover and contents
@@ -128,6 +150,25 @@ for (const c of contents) {
   doc.moveTo(M, cy + 15).lineTo(W - M, cy + 15).lineWidth(0.4).strokeColor(LINE).stroke();
   cy += 24;
 }
+// Links only: Pinter's articles are theirs, so we point to them rather than copy them.
+const HELP: { title: string; url: string }[] = [
+  { title: "Tips and Tricks", url: "https://pinter.com/pages/tips-tricks" },
+  { title: "First Brew Guide", url: "https://support.pinter.com/en-US/articles/first-brew-guide-437567" },
+  { title: "Brewing and Conditioning 101", url: "https://support.pinter.com/en-US/brewing-and-conditioning---101-4840043" },
+  { title: "What temperature should I brew at?", url: "https://support.pinter.com/en-US/what-temperature-should-i-brew-at-1346472" },
+  { title: "Cold crashing", url: "https://support.pinter.com/en-US/cold-crashing-1346458" },
+  { title: "My brew is too frothy or fizzy", url: "https://support.pinter.com/en-US/my-brew-is-too-frothy-fizzy-1346466" },
+  { title: "Pinter Help Center", url: "https://support.pinter.com/en-US" },
+];
+cy += 18;
+label("Brewing help from Pinter", M, cy, 300, 13, INK, true);
+cy += 24;
+for (const h of HELP) {
+  label(h.title, M, cy, 260, 10.5, BREW);
+  label(h.url.replace("https://", ""), 300, cy + 1, W - M - 300, 7.5, MUTED);
+  doc.link(M, cy - 2, W - 2 * M, 16, h.url);
+  cy += 20;
+}
 doc.outline.addItem("Cover and contents");
 
 // Page 2: quick reference
@@ -144,7 +185,14 @@ doc.rect(M, qy - 3, W - 2 * M, 15).fill("#2b3a42");
 QCOLS.forEach((c) => label(c.h, c.x, qy + 1, c.w, 8, "#ffffff", true));
 qy += 17;
 [...onSale, ...gone].forEach((r, i) => {
-  if (i % 2) doc.rect(M, qy - 3, W - 2 * M, 14.5).fill("#f3f5f6");
+  // A band splits the retired packs from the ones on sale.
+  if (i === onSale.length && gone.length) {
+    qy += 4;
+    doc.rect(M, qy - 3, W - 2 * M, 14.5).fill("#dfe4e7");
+    label("Discontinued and unavailable", M + 4, qy + 1, 300, 8, INK, true);
+    qy += 14.5;
+  }
+  if ((i - (i >= onSale.length ? onSale.length : 0)) % 2) doc.rect(M, qy - 3, W - 2 * M, 14.5).fill("#f3f5f6");
   const name = r.status === "available" ? r.name : `${r.name} (${r.status})`;
   const cells = [name, r.style, `${r.abv.toFixed(1)}%`, `${r.recommendedBrewDays}d`, `${r.recommendedConditioningDays}d`, `${r.totalDays}d`, `${r.minimumBrewDays}/${r.minimumConditioningDays}`, `${pageOf.get(r.id)}`];
   cells.forEach((c, k) => {
@@ -174,31 +222,36 @@ function card(r: ScheduleRow, x: number, top: number) {
   doc.restore();
 
   const tx = x + 8, tw = CW - 16;
-  doc.fillColor(INK).font("Helvetica-Bold").fontSize(10).text(r.name, tx, top + 108, { width: tw, height: 25, ellipsis: true });
-  label(`${r.style}  |  ${r.abv.toFixed(1)}% ABV`, tx, top + 136, tw, 7.5, MUTED);
-  if (r.status !== "available") label(r.status.toUpperCase(), tx, top + 146, tw, 7.5, RED, true);
+  doc.fillColor(INK).font("Helvetica-Bold").fontSize(9).text(r.name, tx, top + 68, { width: tw, height: 22, ellipsis: true });
+  label(`${r.style}  |  ${r.abv.toFixed(1)}% ABV`, tx, top + 92, tw, 7, MUTED);
+  if (r.status !== "available") label(r.status.toUpperCase(), tx, top + 101, tw, 7, RED, true);
 
-  doc.fillColor(INK).font("Helvetica-Bold").fontSize(18).text(`${r.totalDays}`, tx, top + 157, { continued: true, lineBreak: false });
-  doc.fillColor(MUTED).font("Helvetica").fontSize(8.5).text("  days total", { lineBreak: false });
+  doc.fillColor(INK).font("Helvetica-Bold").fontSize(15).text(`${r.totalDays}`, tx, top + 110, { continued: true, lineBreak: false });
+  doc.fillColor(MUTED).font("Helvetica").fontSize(8).text("  days total", { lineBreak: false });
 
   // Brewing and conditioning bar, proportional to their days.
-  const by = top + 181, bh = 6;
+  const by = top + 132, bh = 5;
   const brewW = (tw * r.recommendedBrewDays) / r.totalDays;
   doc.rect(tx, by, brewW, bh).fill(BREW);
   doc.rect(tx + brewW, by, tw - brewW, bh).fill(COND);
-  label(`Brew ${r.recommendedBrewDays}d`, tx, by + 9, tw / 2, 7.5, BREW);
-  label(`Condition ${r.recommendedConditioningDays}d`, tx + tw / 2, by + 9, tw / 2, 7.5, COND, false, "right");
-  label(`Minimum ${r.minimumBrewDays} / ${r.minimumConditioningDays} days`, tx, by + 19, tw, 7.5, MUTED);
+  label(`Brew ${r.recommendedBrewDays}d`, tx, by + 8, tw / 2, 7, BREW);
+  label(`Condition ${r.recommendedConditioningDays}d`, tx + tw / 2, by + 8, tw / 2, 7, COND, false, "right");
+  label(`Minimum ${r.minimumBrewDays} / ${r.minimumConditioningDays} days`, tx, by + 17, tw, 7, MUTED);
 }
 
-plan.forEach((p) => {
+plan.forEach((items) => {
   doc.addPage();
-  if (p.first) {
-    doc.addNamedDestination(anchor(p.section.title));
-    doc.outline.addItem(p.section.title);
+  for (const it of items) {
+    if (it.kind === "card") {
+      card(it.row, it.x, it.y);
+    } else {
+      if (it.first) {
+        doc.addNamedDestination(anchor(it.section.title));
+        doc.outline.addItem(it.section.title);
+      }
+      rowHead(it.first ? `${it.section.title}  (${it.section.rows.length})` : `${it.section.title}, continued`, it.y);
+    }
   }
-  rowHead(p.first ? `${p.section.title}  (${p.section.rows.length})` : `${p.section.title}, continued`);
-  p.rows.forEach((r, i) => card(r, M + (i % COLS) * (CW + GAP), M + 34 + Math.floor(i / COLS) * (CH + GAP)));
 });
 
 const range = doc.bufferedPageRange();
@@ -206,7 +259,7 @@ if (range.count !== totalPages) throw new Error(`Planned ${totalPages} pages but
 for (let i = 0; i < range.count; i++) {
   doc.switchToPage(i);
   doc.page.margins.bottom = 0; // otherwise text this low would add a page
-  label("Generated from the tap-planner catalog", M, H - 26, 300, 7.5, MUTED);
+  label(`Generated from the tap-planner catalog  |  Last updated ${updatedShort}`, M, H - 26, 400, 7.5, MUTED);
   label(`Page ${i + 1} of ${range.count}`, W - M - 80, H - 26, 80, 7.5, MUTED, false, "right");
 }
 doc.end();

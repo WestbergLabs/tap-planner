@@ -26,7 +26,8 @@ Work backward from tap day. Tap Planner turns a target date into a brew schedule
 - [How scheduling works](#how-scheduling-works)
 - [Official planner](#official-planner)
 - [Custom recipe planner](#custom-recipe-planner)
-- [Rotation planner](#rotation-planner)
+- [Multi-Pinter planner](#multi-pinter-planner)
+- [Saved brews](#saved-brews)
 - [Release timeline](#release-timeline)
 - [Brew labels](#brew-labels)
 - [Feasibility checks](#feasibility-checks)
@@ -53,13 +54,13 @@ Five pages. The first three share one calculation engine:
 |---|---|---|
 | **Official planner** | `/` | You're brewing a real Pinter BrewPack and want its recommended or minimum timing |
 | **Custom planner** | `/custom` | You're brewing your own recipe, or want to override a BrewPack's default timing |
-| **Rotation planner** | `/rotation` | You run several Pinters and want them staggered so you never run dry |
+| **Multi-Pinter planner** | `/rotation` | You run several Pinters and want a beer and ready date for each, then one calendar file |
 | **Release timeline** | `/releases` | You want to know when a pack appeared, or when a seasonal might return |
 | **Brew labels** | `/labels` | You want a printed label saying what is in the fridge |
 
 `SiteNav` is shared by all five and rendered over each page's hero.
 
-No accounts, no database, nothing stored server-side. Everything lives in the URL and the browser for the length of one calculation.
+No accounts, no database, nothing stored server-side. A calculation lives in the URL and the browser. The one thing that persists is a brew the person explicitly saves, which goes to this browser's `localStorage` only (see [Saved brews](#saved-brews)).
 
 ---
 
@@ -126,7 +127,7 @@ app/
   custom/
     page.tsx                  # Custom recipe planner  →  /custom
   rotation/
-    page.tsx                  # Multi-Pinter rotation planner  →  /rotation
+    page.tsx                  # Multi-Pinter planner  →  /rotation
   schedule/
     page.tsx                  # Brewing schedule catalogue  →  /schedule
     pdf/route.ts              # Serves the generated schedule PDF  →  /schedule/pdf
@@ -142,7 +143,7 @@ app/
 
 components/
   BrewPackPicker.tsx           # Accessible BrewPack search combobox (official + custom planners)
-  BeerPicker.tsx               # Compact searchable beer combobox for the rotation lineup
+  BeerPicker.tsx               # Compact searchable beer combobox for the multi-Pinter planner
   SiteNav.tsx                  # Shared nav: pill bar from sm up, menu below
   BackToTop.tsx                # "Top up" scroll-to-top, mounted in the root layout
   LabelCard.tsx                # One printable label, drawn entirely as SVG
@@ -213,7 +214,7 @@ All date math — `parseLocalDate`, `addDays`, `subtractDays`, `formatDate`, `ge
 
 ## Official planner
 
-`app/page.tsx` is the default, compact planner at `/`. It uses the shared `BrewPackPicker` to search the generated catalog, then calculates forward from the pack's recommended or minimum brew and conditioning days. To plan several Pinters back-to-back, see the [Rotation planner](#rotation-planner).
+`app/page.tsx` is the default, compact planner at `/`. It uses the shared `BrewPackPicker` to search the generated catalog, then calculates forward from the pack's recommended or minimum brew and conditioning days. To plan several Pinters back-to-back, see the [Multi-Pinter planner](#multi-pinter-planner).
 
 ---
 
@@ -246,7 +247,7 @@ Validation is strict — negative values are rejected, inline messages are tied 
 
 The **Customize timing** action on the official planner passes the selected pack's id, name, style, ABV, brew (interpreted as fermentation) days, cold-crash days, conditioning days, and tap date (if entered) as **URL query parameters only**. The `id` preselects the pack in the picker, and every prefilled field remains fully editable with a notice indicating it was prefilled.
 
-No `localStorage`, `sessionStorage`, `IndexedDB`, cookies, database, or accounts are involved — a refresh on `/custom` simply re-reads the query parameters.
+Prefilling itself uses no `localStorage`, `sessionStorage`, `IndexedDB`, cookies, database, or accounts — a refresh on `/custom` simply re-reads the query parameters. (Saving the finished result is a separate, opt-in action; see [Saved brews](#saved-brews).)
 
 ### Calculation
 
@@ -256,37 +257,44 @@ fermentation days + cold-crash days + conditioning days = total lead time
 
 The cold-crash stage is omitted from the result whenever cold-crash days are `0`.
 
-> **Nothing is stored.** Custom recipe details exist only in the browser for the current calculation and are discarded when the page is left.
+> **Nothing is stored unless the person presses Save to My brews.** Otherwise custom recipe details exist only in the browser for the current calculation and are discarded when the page is left.
 
 ---
 
-## Rotation planner
+## Multi-Pinter planner
 
-`app/rotation/page.tsx` (`/rotation`) plans a **lineup of different beers across several Pinters** so a fresh one is always ready as the last runs dry. Several Pinters usually means several *different* beers — and different beers take different times to brew — so this is not just the same schedule repeated: each beer has its own timing and its own on-tap length, and the planner works out when to start each. It reuses `lib/schedule` for all the date math and adds the staggering plus a multi-batch calendar export.
+`app/rotation/page.tsx` (`/rotation`) is the official planner for several Pinters at once. Each Pinter row has a beer (any BrewPack with optional minimum timing and cold crash, *or* a custom recipe via `BeerPicker`) and its own **ready on** date. Rows are independent: each start date is the ready date minus that beer's own lead time (`calculateSchedule` in `lib/schedule`). Empty rows are skipped. A start date before today is flagged as not enough time (advisory, never blocked).
 
-### Inputs
+**Add brews to calendar** exports every brew in a single `.ics` via `downloadSchedules` in `lib/calendar.ts`, with events titled `{name} (Pinter N): {stage}`. The same page can save every brew to My brews in one press.
 
-- **How many Pinters** — 2–12 (default 4); each gets its own row.
-- **Per Pinter** — a beer (any BrewPack, with optional minimum timing and cold crash, *or* a custom recipe) via the searchable `BeerPicker`, and **how long that beer lasts on tap**.
-- **Measure "on tap" by** — a global toggle: enter each beer's on-tap length directly in **days**, or as a **pints/day** rate that divides a fixed ~12-pint fill (`days = round(12 / rate)`). This is the user's own estimate — everyone drinks differently and Tap Planner never guesses it.
-- **Right now it's** *(backfill)* — each Pinter's current state: **not started yet**, **already brewing** (you give the date brewing started), or **already on tap** (you give the date it empties).
-- **Start anchor** — shown only when the first beer hasn't been started: begin the first brew *today*, or have the first one *ready on a chosen date*.
+---
 
-### How the stagger works
+## Saved brews
 
-Rows are processed in tap order and chained so each beer is ready the day before the one currently pouring empties (a one-day overlap). What sets each beer's dates depends on its status, so a lineup can be **backfilled** around beers that are already going:
+**Recipes.** `brewSchema` has an optional `recipe` object (`recipeSchema` in `lib/storage.ts`). It is optional so diaries and backups made before it existed still parse unchanged, which is why `version` stays 1 and there is no migration; zod strips unknown keys, so an older copy of the app reading a newer backup drops the recipe rather than failing. A *Brew again* link for a recipe brew carries only `system` and `from=<brew id>`; the custom planner reads the recipe back from the saved brews (derived during render, not copied in an effect) so the link stays short. If the brew is not in this browser the recipe fields are simply empty.
 
-| Status | Anchored by | Dates |
-|---|---|---|
-| **Already on tap** | the empties date you enter | `empties` given; `ready = empties − daysOnTap`; no start (brew is done) |
-| **Already brewing** | the start date you enter | `ready = start + L`; `empties = ready + daysOnTap` |
-| **Not started yet** | the previous beer's empties (or the anchor, for the first) | `ready = prevEmpties − 1`; **`start = ready − L`** ← the date to act on; `empties = ready + daysOnTap` |
+`/brews` is the only place anything persists, and only because a person pressed **Save to My brews** under a planner result.
 
-Each beer's start uses its **own** lead time `L = brew + cold crash + conditioning`, so a slow, long-conditioning beer is scheduled to start earlier than a quick session ale to hit the same slot — the **start** column is intentionally not in date order. In-progress statuses (brewing / on tap) keep their real dates and just pass the baton; only *not-started* beers get a computed start date. If a not-started beer's start lands before today, that Pinter is flagged as **behind** (the previous beer empties too soon to brew it in time) — advisory, never blocked. Beers already on tap are excluded from the calendar export, since their brew is already done.
+| File | Role |
+|---|---|
+| `lib/storage.ts` | The only code that touches `localStorage` (key `tap-planner:v1`). zod schemas, add/update/remove, backup build and parse, restore, and the backup-reminder rule. No React. |
+| `lib/useBrewStore.ts` | `useSyncExternalStore` binding. Server and first client render see an empty store, so hydration matches. |
+| `lib/brews.ts` | Derived facts: a brew's stage and next milestone come from its dates and today and are never stored. Also rebuilds a calendar export from a saved brew, lists upcoming milestones (`getUpcomingMilestones`), and builds the Brew again link (`brewAgainHref`). |
+| `components/SaveBrewButton.tsx` | Save button used by the three planners. "Already saved" is derived from the store, not local state. |
+| `components/WelcomeDialog.tsx` | Explainer shown once per browser session (flag in `sessionStorage`, so moving between pages does not re-open it) until the person ticks "Don't show this again", which sets `settings.hideWelcome`. The dialog and the backup panel both say where to turn it back on. |
+| `components/BackupReminder.tsx` | Strip on every page (except `/brews`, and never printed) while saved brews have never been exported, or have changed since an export two weeks old. Has a working Back up now button. |
+| `components/BrewCard.tsx`, `BackupPanel.tsx` | The list entries and the export/restore panel on `/brews`. |
+| `components/UpcomingPanel.tsx` | "Coming up" on `/brews`: next 14 days of milestones, derived on every render, never stored. A brew past its tap date with no tasting shows once, today, as Ready to pour. |
 
-### Calendar export
+**Recipe card.** `components/RecipeCardPanel.tsx` (preview, share, download) renders `components/RecipeCard.tsx`, one 600x800 SVG laid out by `lib/recipeCard.ts`. It is pure and has no DOM measuring: text width is estimated per character from an Arial width table (`textWidth`), not an average, because a flat ratio let all-capitals lines run off the card. Long words are hard-broken, the person's own line breaks are kept, ingredients and method share the remaining height (neither is squeezed out entirely), and anything cut ends in an ellipsis and sets `truncated`. When that happens the layout is redone with a line of room reserved and the card itself prints "Shortened to fit. The full recipe is in the text version." above the footer, so a picture seen on its own explains the ellipsis; the panel also reports it on screen. Colours are literals and the font is a system stack because the card is exported as an image and CSS variables do not exist outside the page. The PNG comes from `cardPngBlob` in `lib/labelImage.ts` (shared with the label cards) at 1200x1600; **Share** tries `navigator.share` with the PNG file plus the recipe text (`recipeToText`), then text alone if the browser cannot share files, then copies the text. Cancelling the share sheet is silent. There is no direct Facebook button: a web share link needs a public URL and Tap Planner hosts nothing, so the share sheet (or Download image) is how an image reaches Facebook. The card is only offered when a recipe has ingredients or method text.
 
-**Add whole rotation to calendar** exports every beer's stages in a single `.ics` via `downloadSchedules` / `buildMultiCalendar` in `lib/calendar.ts` — one `VCALENDAR` with each beer's events titled `{name} (Pinter N): {stage}`. The per-event ICS structure (all-day, exclusive `DTEND`) is unchanged from the single-schedule export.
+**Brew again.** Official packs link to `/?pack=<id>&schedule=<recommended|minimum>&crash=<0-3>`; custom recipes link to `/custom?prefill=repeat&name&style&abv&fermentation&coldCrash&conditioning`. Both planners read these params on load (the home planner validates `pack` against the catalog) and never prefill the tap date.
+
+**Promises to keep** (the README and welcome dialog state them): nothing leaves the browser; saving is opt-in; export stays obvious.
+
+**Failure handling.** Storage can be blocked (private mode) or full, so every write returns a boolean and the UI says so instead of pretending. Unreadable stored data is copied to `tap-planner:v1:unreadable` before any write could replace it. A restored file is validated with zod and rejected whole if invalid; restore offers *add* (file wins on matching ids) or *replace*.
+
+**Backup file.** `tap-planner-backup-YYYY-MM-DD.json`, `{ format: "tap-planner-backup", version: 1, exportedAt, brews: [...] }`. It carries brews only, not settings. Changing the brew schema means bumping `version` and migrating in `parseBackup` and on read.
 
 ---
 
@@ -464,6 +472,8 @@ Both actions reuse the shared `getOfficialTimingAvailability` dates, keep the Br
 
 ### Custom planner
 
+The **Starting point** choice is *Start from an official BrewPack* or *Something else (another kit, or your own recipe)*. The second shows a **Brewing system** field (free text, optional) and a **Record the recipe** checkbox that reveals **Ingredients** and **Method and notes** textareas (3000 characters each). On save they travel as `recipe: { system, ingredients, method }` on the brew. Nothing is required, and a BrewPack-based schedule never carries a recipe.
+
 The tap date is moved above the recipe timing fields. Once the three duration fields are valid and a tap date is present, a live `aria-live` advisory reports the calculated start date:
 
 - **Starts today or later** — a confirmation: *"This schedule begins {start} and can be ready by {tap}."*
@@ -496,6 +506,14 @@ Once a schedule is calculated, both planners show an **Add schedule to calendar*
 | Custom | Start fermentation → Begin cold crash *(only if cold-crash days > 0)* → Begin conditioning → Tap day |
 
 Each stage event **spans its full date range** — starting on the stage's start date and ending (exclusively) on the next stage's start date. Only the tap-day event is a single day. Titles are prefixed with the BrewPack or schedule name (e.g. `Dark Matter: Tap day`, `Dark Matter - Custom: Start fermentation`), and each description includes the schedule name, style/ABV when available, the stage duration, the timing mode (official planner), the total lead time, and the live app URL.
+
+### Reminders
+
+The first and last stage of each schedule get a `VALARM` (`reminderLines` in `lib/calendar.ts`): `TRIGGER:-PT6H` on the first stage (6 pm the evening before) and `TRIGGER:PT8H` on the last (8 am on tap day). All-day events start at local midnight, so these are offsets from midnight, not clock times, and they follow the viewer's time zone like the dates do. Middle stages (cold crash, conditioning) deliberately have none. Applies to every export path (`buildCalendar`, `buildMultiCalendar`, saved brews) because they all go through `scheduleEventLines`. There is no on/off switch; a calendar app can drop alerts it does not want.
+
+### Share links
+
+`lib/share.ts` builds (`buildShareHref`) and reads back (`parseTapParam`) the official planner's share link: `/?pack=<id>&schedule=<recommended|minimum>&crash=<0-3>&tap=YYYY-MM-DD`. `app/page.tsx` reads `pack`, `schedule`, `crash` and `tap` from the query string on load (Brew again uses the same first three, without `tap`). `tap` is only prefilled when it is a real calendar date and not in the past; anything else is ignored. A link never auto-calculates, matching the rule for the feasibility recovery actions. The **Share this schedule** button uses `navigator.share` when present and falls back to the clipboard, and shows the link in a message if both fail. The custom planner has its own link (`buildCustomShareHref`): `/custom?prefill=repeat&name&style&abv&fermentation&coldCrash&conditioning&tap=`, the same parameters Brew again uses plus `tap`, so it works for any recipe whether or not it began as a BrewPack. Both pages send the link through `shareOrCopy`. The multi-Pinter planner has no share link.
 
 ### Shared module — `lib/calendar.ts`
 
@@ -681,7 +699,7 @@ The official Pinter app remains the source of truth for active brewing instructi
 | Calendar export | ✅ Shipped (all-day `.ics`, browser-only) |
 | Feasibility checks | ✅ Shipped (official recommended/minimum + custom advisory, with date recovery) |
 | Smarter BrewPack scanning | ✅ Shipped (quick ~6h discovery + weekly full verification) |
-| Rotation planner | 🧪 In preview (`feature/rotation-schedule`) — line up a different beer per Pinter, backfill around beers already going, never run dry |
+| Multi-Pinter planner | ✅ Shipped (per-Pinter beer and ready date, one calendar export) |
 | Saved schedules | Planned candidate |
 | Shareable schedule links | Planned candidate |
 | Accessibility refinements | Ongoing |

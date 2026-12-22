@@ -188,6 +188,12 @@ html {
   background-size: 16px 16px;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
 body {
   position: relative;
   min-height: 100vh;

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Suspense,
   useEffect,
   useMemo,
   useRef,
@@ -9,9 +10,11 @@ import {
 } from "react";
 
 import Image from "next/image";
+import { useSearchParams } from "next/navigation";
 
 import BrewPackPicker from "@/components/BrewPackPicker";
 import PackThumb from "@/components/PackThumb";
+import SaveBrewButton from "@/components/SaveBrewButton";
 import SiteNav from "@/components/SiteNav";
 import PinterNotice from "@/components/PinterNotice";
 import { brewPacks } from "@/data/brewpacks.generated";
@@ -32,11 +35,13 @@ import {
   exclusiveEndDate,
   type CalendarStage,
 } from "@/lib/calendar";
+import { buildShareHref, parseTapParam, shareOrCopy } from "@/lib/share";
 
 type ScheduleType = "recommended" | "minimum";
 type ColdCrashDays = 0 | 1 | 2 | 3;
 
 type CalculationResult = {
+  packId: string;
   packName: string;
   packStyle: string;
   abv: number;
@@ -51,8 +56,13 @@ type CalculationResult = {
   schedule: ScheduleType;
 };
 
-export default function Home() {
+function HomePlanner() {
   const resultRef = useRef<HTMLElement>(null);
+
+  // "Brew again" from My brews links here with ?pack=<id>&schedule=<mode>&crash=<days>
+  // and no tap date (a repeat brew is for a new date). A share link also carries
+  // &tap=YYYY-MM-DD. Either way nothing is calculated until Calculate is pressed.
+  const searchParams = useSearchParams();
 
   const sortedBrewPacks = useMemo(
     () =>
@@ -61,14 +71,26 @@ export default function Home() {
     [],
   );
 
-  const [brewPackId, setBrewPackId] = useState("");
-  const [tapDate, setTapDate] = useState("");
+  const [brewPackId, setBrewPackId] = useState(() => {
+    const requested = searchParams.get("pack");
 
-  const [schedule, setSchedule] =
-    useState<ScheduleType>("recommended");
+    return requested && brewPacks.some((pack) => pack.id === requested)
+      ? requested
+      : "";
+  });
+  const [tapDate, setTapDate] = useState(() =>
+    parseTapParam(searchParams.get("tap"), getTodayString()),
+  );
 
-  const [coldCrashDays, setColdCrashDays] =
-    useState<ColdCrashDays>(0);
+  const [schedule, setSchedule] = useState<ScheduleType>(() =>
+    searchParams.get("schedule") === "minimum" ? "minimum" : "recommended",
+  );
+
+  const [coldCrashDays, setColdCrashDays] = useState<ColdCrashDays>(() => {
+    const requested = Number(searchParams.get("crash"));
+
+    return requested === 1 || requested === 2 || requested === 3 ? requested : 0;
+  });
 
   const [result, setResult] =
     useState<CalculationResult | null>(null);
@@ -191,6 +213,25 @@ export default function Home() {
     );
   }
 
+  async function handleShare() {
+    if (!result) {
+      return;
+    }
+
+    const url = buildShareHref(window.location.origin, {
+      packId: result.packId,
+      schedule: result.schedule,
+      coldCrashDays: result.coldCrashDays,
+      tapDate: toDateInputValue(result.tapDate),
+    });
+
+    const message = await shareOrCopy(url, `${result.packName} schedule`);
+
+    if (message !== null) {
+      setDownloadMessage(message);
+    }
+  }
+
   function handleSelectBrewPack(pack: (typeof sortedBrewPacks)[number]) {
     setBrewPackId(pack.id);
     clearResult();
@@ -310,6 +351,7 @@ export default function Home() {
     setError("");
 
     setResult({
+      packId: selectedPack.id,
       packName: selectedPack.name,
       packStyle: selectedPack.style,
       abv: selectedPack.abv,
@@ -754,13 +796,43 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="border-t border-border p-5 sm:p-6">
+            <div className="space-y-4 border-t border-border p-5 sm:p-6">
+              <SaveBrewButton
+                brews={[
+                  {
+                    name: result.packName,
+                    style: result.packStyle,
+                    abv: result.abv,
+                    source: "pack",
+                    packId: result.packId,
+                    timingMode: result.schedule,
+                    brewDate: toDateInputValue(result.brewDate),
+                    coldCrashDate: result.coldCrashDate
+                      ? toDateInputValue(result.coldCrashDate)
+                      : null,
+                    conditioningDate: toDateInputValue(result.conditioningDate),
+                    tapDate: toDateInputValue(result.tapDate),
+                    brewDays: result.brewDays,
+                    coldCrashDays: result.coldCrashDays,
+                    conditioningDays: result.conditioningDays,
+                  },
+                ]}
+              />
+
               <button
                 type="button"
                 onClick={handleExportCalendar}
                 className="w-full rounded-xl border border-border-strong bg-field px-4 py-3 text-sm font-semibold uppercase tracking-[0.14em] text-foreground transition hover:border-accent hover:text-accent focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-surface sm:w-auto"
               >
                 Add schedule to calendar
+              </button>
+
+              <button
+                type="button"
+                onClick={handleShare}
+                className="w-full rounded-xl border border-border-strong bg-field px-4 py-3 text-sm font-semibold uppercase tracking-[0.14em] text-foreground transition hover:border-accent hover:text-accent focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-surface sm:ml-3 sm:w-auto"
+              >
+                Share this schedule
               </button>
 
               <p className="mt-3 text-xs leading-5 text-muted">
@@ -789,5 +861,13 @@ export default function Home() {
         </footer>
       </div>
     </main>
+  );
+}
+
+export default function Home() {
+  return (
+    <Suspense fallback={null}>
+      <HomePlanner />
+    </Suspense>
   );
 }

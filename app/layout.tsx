@@ -3,6 +3,8 @@ import "./globals.css";
 
 import BackToTop from "@/components/BackToTop";
 import { randomLayout, seasonKey } from "@/lib/season";
+import BackupReminder from "@/components/BackupReminder";
+import WelcomeDialog from "@/components/WelcomeDialog";
 
 const siteUrl = "https://tap-planner.vercel.app";
 
@@ -61,8 +63,10 @@ export default function RootLayout({
         />
       </head>
       <body>
+        <BackupReminder />
         {children}
         <BackToTop />
+        <WelcomeDialog />
       </body>
     </html>
   );
