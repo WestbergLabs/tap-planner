@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 import BackToTop from "@/components/BackToTop";
+import { randomLayout, seasonKey } from "@/lib/season";
 
 const siteUrl = "https://tap-planner.vercel.app";
 
@@ -48,7 +49,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Sets the season and a random wallpaper layout before first paint.
+            The page is prerendered, so the date and the dice both have to
+            come from the visitor's browser, not the build. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `var d=document.documentElement;d.dataset.season=(${seasonKey})(new Date());(${randomLayout})(d.style)`,
+          }}
+        />
+      </head>
       <body>
         {children}
         <BackToTop />
