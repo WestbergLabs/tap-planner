@@ -57,6 +57,8 @@ field label and a missing space that lint, build, and the HTML all passed.
 - `lib/schedule.ts` — all date math. `lib/calendar.ts` — `.ics` generation.
   `lib/labels.ts` — style→artwork mapping. `lib/releases.ts` — timeline
   grouping. `lib/brewpackImages.ts` — pack id → captured shot.
+  `lib/season.ts` — season by date plus the random wallpaper roll; both are
+  inlined into a `<head>` script by `app/layout.tsx`, so keep them self-contained.
 - `components/` — `SiteNav` (shared nav, on every page), `BrewPackPicker` /
   `BeerPicker` (comboboxes), `PackThumb` (pack shot with generated fallback),
   `LabelCard` + `LabelArt`, `ReleaseStrip`, `PinterNotice`.
@@ -76,7 +78,9 @@ a legal notice that drifts between pages is worse than none.
 
 **Colors come from tokens**, never literals: `bg-surface`, `text-muted`,
 `border-border`, `text-accent`, and the `stage-*` families. Defined once in
-`app/globals.css` under `:root` and re-exported through `@theme inline`.
+`app/globals.css` under `:root` and re-exported through `@theme inline`. The
+seasonal palettes are `:root[data-season="…"]` blocks that override the same
+tokens, and the wallpaper shapes are one SVG per season in `public/wallpaper/`.
 
 **Everything is client-side, and the only thing that persists is what a person
 chooses to save.** No server storage, no accounts, no analytics. Schedules,
