@@ -214,8 +214,8 @@ body::after {
   pointer-events: none;
   -webkit-mask-image: var(--vine);
   mask-image: var(--vine);
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
+  -webkit-mask-repeat: repeat;
+  mask-repeat: repeat;
   -webkit-mask-size: 420px 640px;
   mask-size: 420px 640px;
 }
@@ -234,8 +234,10 @@ body::before {
 }
 
 body::after {
-  --x: -90px;
-  --y: 80px;
+  /* Half a tile (210px, 320px) past where one copy would sit, so the two layers
+     interleave instead of landing on top of each other. */
+  --x: -300px;
+  --y: 400px;
   background-color: var(--wall-2);
   opacity: 0.14;
   transform: scale(var(--f2x, 1), var(--f2y, 1));
@@ -256,8 +258,8 @@ body::after {
   }
 
   body::after {
-    --x: -190px;
-    --y: 80px;
+    --x: -360px;
+    --y: 340px;
   }
 }
 
