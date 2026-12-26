@@ -229,8 +229,8 @@
       "handle": "hopewell-west-coast-lager",
       "title": "Hopewell West Coast Lager",
       "publishedAt": "2026-03-19T12:23:09-04:00",
-      "available": false,
-      "fingerprint": "59fe36ae30832505"
+      "available": true,
+      "fingerprint": "daa7def8ccc58445"
     },
     {
       "id": 10318035419417,
@@ -279,14 +279,6 @@
       "publishedAt": "2026-08-06T13:14:11-04:00",
       "available": true,
       "fingerprint": "feeb5b137913e5ad"
-    },
-    {
-      "id": 15454739792153,
-      "handle": "christmas-ale",
-      "title": "Christmas Ale",
-      "publishedAt": "2026-10-22T12:33:51-04:00",
-      "available": false,
-      "fingerprint": "5a1432e3ebd6b943"
     },
     {
       "id": 15595953619225,
